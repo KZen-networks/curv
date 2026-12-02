@@ -26,8 +26,15 @@ impl<H: Digest + Clone> Commitment<BigInt> for HashCommitment<H> {
         message: &BigInt,
         blinding_factor: &BigInt,
     ) -> BigInt {
+        let message_byte_len = ((message.bit_length() + 7) >> 3) as u64;
+        let blinding_factor_byte_len = ((blinding_factor.bit_length() + 7) >> 3) as u64;
+
         let digest_result = H::new()
+            // prepend the total byte length of message
+            .chain(message_byte_len.to_be_bytes())
             .chain(message.to_bytes())
+            // prepend the total byte length of blinding factor
+            .chain(blinding_factor_byte_len.to_be_bytes())
             .chain(blinding_factor.to_bytes())
             .finalize();
         BigInt::from_bytes(digest_result.as_ref())
@@ -108,10 +115,19 @@ mod tests {
             &message,
             &BigInt::zero(),
         );
-        let message2 = message.to_bytes();
-        digest.update(&message2);
-        let bytes_blinding_factor = &BigInt::zero().to_bytes();
+        let blinding_factor = BigInt::zero();
+
+        let message_byte_len = ((message.bit_length() + 7) >> 3) as u64;
+        let blinding_factor_byte_len = ((blinding_factor.bit_length() + 7) >> 3) as u64;
+
+        let bytes_message = message.to_bytes();
+        digest.update(&message_byte_len.to_be_bytes());
+        digest.update(&bytes_message);
+
+        let bytes_blinding_factor = blinding_factor.to_bytes();
+        digest.update(&blinding_factor_byte_len.to_be_bytes());
         digest.update(&bytes_blinding_factor);
+
         let hash_result = BigInt::from_bytes(digest.finalize().as_ref());
         assert_eq!(&commitment, &hash_result);
     }
